@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日持倉損益追蹤</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;background:#f4f4f2;min-height:100vh;padding:1.5rem}
+.app{max-width:980px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 2px 16px rgba(0,0,0,0.08);padding:1.5rem}
+.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;padding-bottom:1rem;border-bottom:1px solid #e8e8e4}
+.title{font-size:16px;font-weight:600;color:#1a1a1a;display:flex;align-items:center;gap:8px}
+.date-badge{font-size:13px;color:#666;background:#f4f4f2;padding:5px 12px;border-radius:8px;border:1px solid #e0e0d8}
+.page-tabs{display:flex;gap:0;margin-bottom:1.25rem;border-bottom:2px solid #e8e8e4}
+.page-tab{font-size:13px;font-weight:500;padding:8px 20px;border:none;background:none;color:#888;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;font-family:inherit;transition:all 0.15s}
+.page-tab:hover{color:#1565C0}
+.page-tab.active{color:#1565C0;border-bottom-color:#1565C0;font-weight:600}
+.page-content{display:none}
+.page-content.active{display:block}
+.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:1.25rem}
+.summary-card{background:#f8f8f6;border-radius:10px;padding:0.875rem 1rem;border:1px solid #eee}
+.summary-label{font-size:12px;color:#888;margin-bottom:5px}
+.summary-value{font-size:22px;font-weight:600;color:#1a1a1a}
+.summary-value.pos{color:#e53935}
+.summary-value.neg{color:#2e7d32}
+.table-wrap{overflow-x:auto;border:1px solid #e8e8e4;border-radius:10px;margin-bottom:1.25rem;position:relative}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;table-layout:fixed;min-width:740px}
+/* 凍結欄：✕按鈕欄 + 代號欄 */
+table th:nth-child(1),table td:nth-child(1){position:sticky;left:0;z-index:3;background:#f8f8f6}
+table td:nth-child(1){background:#fff}
+table tr.total-row td:nth-child(1){background:#f8f8f6}
+table th:nth-child(2),table td:nth-child(2){position:sticky;left:32px;z-index:3;background:#f8f8f6;box-shadow:2px 0 4px rgba(0,0,0,0.08)}
+table td:nth-child(2){background:#fff}
+table tr.total-row td:nth-child(2){background:#f8f8f6}
+table tr:hover td:nth-child(1),table tr:hover td:nth-child(2){background:#f5f5f5}
+th{background:#f8f8f6;color:#666;font-weight:600;padding:7px 6px;text-align:center;border-bottom:1px solid #e8e8e4;white-space:nowrap;font-size:11px}
+td{padding:5px 5px;border-bottom:1px solid #f0f0ec;text-align:center;color:#1a1a1a}
+tr:last-child td{border-bottom:none}
+tr.total-row td{background:#f8f8f6;font-weight:600;border-top:1px solid #e0e0d8}
+.group-header th{background:#f0f0ec;font-size:10px;letter-spacing:0.04em;padding:4px 6px;font-weight:700}
+.group-header th:nth-child(1),.group-header th:nth-child(2){background:#f0f0ec}
+th.g-prev{color:#7B1FA2}
+th.g-today{color:#1565C0}
+th.g-auto{color:#2E7D32}
+input[type=number]{width:100%;border:1px solid #ddd;border-radius:6px;padding:4px 5px;font-size:12px;text-align:right;background:#fff;color:#1a1a1a;outline:none;font-family:inherit;transition:box-shadow 0.12s}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input[type=number]{-moz-appearance:textfield}
+input[type=number]:focus{border-color:#1565C0;box-shadow:0 0 0 2px rgba(21,101,192,0.12)}
+input[type=number].kb-focus{border-color:#ff9800!important;box-shadow:0 0 0 2px rgba(255,152,0,0.25)!important}
+input.prev-input{border-color:#ce93d8;background:#faf0ff}
+input.prev-input:focus{border-color:#7B1FA2;box-shadow:0 0 0 2px rgba(123,31,162,0.12)}
+input.prev-input.kb-focus{border-color:#ff9800!important;box-shadow:0 0 0 2px rgba(255,152,0,0.25)!important}
+.code-col{font-weight:700;color:#1a1a1a;font-size:13px}
+.pos{color:#e53935;font-weight:500}
+.neg{color:#2e7d32;font-weight:500}
+.muted{color:#bbb}
+.del-btn{background:none;border:none;cursor:pointer;color:#ddd;font-size:14px;padding:3px 5px;border-radius:4px;line-height:1;transition:color 0.15s}
+.del-btn:hover{color:#c62828;background:#ffebee}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font-size:13px;padding:8px 16px;border-radius:8px;border:1px solid #ddd;background:#fff;color:#333;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit;transition:all 0.15s}
+button:hover{background:#f4f4f2}
+button.primary{background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7;font-weight:600}
+button.primary:hover{background:#c8e6c9}
+button.danger{color:#c62828;border-color:#ef9a9a}
+button.danger:hover{background:#ffebee}
+.add-panel{display:none;margin-top:0.75rem;padding:0.875rem 1rem;background:#f0f7ff;border:1px solid #90caf9;border-radius:10px;align-items:center;gap:10px;flex-wrap:wrap}
+.add-panel.open{display:flex}
+.add-panel label{font-size:13px;color:#1565C0;font-weight:500;white-space:nowrap}
+.add-panel input[type=text]{width:110px;border:1px solid #90caf9;border-radius:6px;padding:6px 10px;font-size:13px;outline:none;font-family:inherit;background:#fff;color:#1a1a1a}
+.add-panel input[type=text]:focus{border-color:#1565C0;box-shadow:0 0 0 2px rgba(21,101,192,0.15)}
+.add-panel .hint{font-size:11px;color:#888}
+.notice{font-size:13px;margin-top:0.75rem;padding:0.625rem 0.875rem;background:#e3f2fd;border-radius:8px;color:#1565C0;border:1px solid #90caf9}
+.notice.success{background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7}
+.notice.warn{background:#fff8e1;color:#e65100;border-color:#ffe082}
+.kb-hint{font-size:11px;color:#aaa;margin-bottom:0.5rem;display:flex;align-items:center;gap:6px}
+.kb-hint kbd{background:#f0f0ec;border:1px solid #ddd;border-radius:3px;padding:1px 5px;font-size:10px;font-family:inherit;color:#666}
+.log-section{margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid #e8e8e4}
+.log-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:0.875rem}
+.log-title{font-size:14px;font-weight:600;color:#1a1a1a;display:flex;align-items:center;gap:6px}
+.log-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.log-tab{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #ddd;background:#fff;color:#555;cursor:pointer;transition:all 0.15s;font-family:inherit}
+.log-tab:hover{background:#f0f7ff;border-color:#90caf9;color:#1565C0}
+.log-tab.active{background:#1565C0;color:#fff;border-color:#1565C0;font-weight:600}
+.log-tab.del-log{color:#ccc;font-size:11px;padding:4px 6px}
+.log-tab.del-log:hover{color:#c62828;background:#ffebee;border-color:#ef9a9a}
+.log-content{display:none}
+.log-content.open{display:block}
+.log-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:0.875rem}
+.log-card{background:#f8f8f6;border-radius:8px;padding:0.625rem 0.875rem;border:1px solid #eee}
+.log-card .lc-label{font-size:11px;color:#888;margin-bottom:3px}
+.log-card .lc-val{font-size:16px;font-weight:600;color:#1a1a1a}
+.log-card .lc-val.pos{color:#e53935}
+.log-card .lc-val.neg{color:#2e7d32}
+.log-table-wrap{overflow-x:auto;border:1px solid #e8e8e4;border-radius:8px}
+.log-table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;min-width:680px}
+.log-table th{background:#f8f8f6;color:#666;font-weight:600;padding:6px;text-align:center;border-bottom:1px solid #e8e8e4;font-size:11px}
+.log-table td{padding:5px 6px;border-bottom:1px solid #f0f0ec;text-align:center;color:#1a1a1a}
+.log-table tr:last-child td{border-bottom:none}
+.log-empty{font-size:13px;color:#bbb;text-align:center;padding:1.5rem;background:#f8f8f6;border-radius:8px}
+.portfolio-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:1.25rem}
+.portfolio-table-wrap{overflow-x:auto;border:1px solid #e8e8e4;border-radius:10px;margin-bottom:1.25rem}
+.portfolio-table{width:100%;border-collapse:collapse;font-size:12px;min-width:600px}
+.portfolio-table th{background:#f8f8f6;color:#666;font-weight:600;padding:8px 10px;text-align:center;border-bottom:1px solid #e8e8e4;font-size:11px}
+.portfolio-table td{padding:7px 8px;border-bottom:1px solid #f0f0ec;text-align:center;color:#1a1a1a;font-size:13px}
+.portfolio-table tr:last-child td{border-bottom:none}
+.portfolio-table tr.ptotal td{background:#f8f8f6;font-weight:600;border-top:1px solid #e0e0d8}
+.portfolio-table input[type=number]{width:90px;border:1px solid #ddd;border-radius:6px;padding:4px 6px;font-size:12px;text-align:right;background:#fff;color:#1a1a1a;outline:none;font-family:inherit}
+.portfolio-table input[type=number]:focus{border-color:#1565C0;box-shadow:0 0 0 2px rgba(21,101,192,0.12)}
+.portfolio-note{font-size:11px;color:#aaa;margin-bottom:1rem}
+.legend{margin-top:1.25rem;padding-top:1rem;border-top:1px solid #e8e8e4;display:flex;gap:1.5rem;flex-wrap:wrap}
+.legend-item{font-size:11px;color:#888;display:flex;align-items:center;gap:5px}
+.dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.dot.prev{background:#ce93d8}
+.dot.today{background:#90caf9}
+.dot.auto{background:#a5d6a7}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="title">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1565C0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+      每日持倉損益追蹤
+    </div>
+    <span class="date-badge" id="today-label"></span>
+    <span id="sync-status" style="font-size:12px;color:#888;margin-left:8px">☁️ 載入中…</span>
+  </div>
+
+  <div class="page-tabs">
+    <button class="page-tab active" onclick="switchPage('daily',event)">📊 每日損益</button>
+    <button class="page-tab" onclick="switchPage('portfolio',event)">📁 持倉總覽</button>
+  </div>
+
+  <!-- 每日損益頁 -->
+  <div class="page-content active" id="page-daily">
+    <div class="summary-grid">
+      <div class="summary-card"><div class="summary-label">買賣損益</div><div class="summary-value" id="sum-trade">—</div></div>
+      <div class="summary-card"><div class="summary-label">持倉價差損益</div><div class="summary-value" id="sum-holding">—</div></div>
+      <div class="summary-card" style="border-color:#a5d6a7;background:#f1f8f1"><div class="summary-label">當日總損益</div><div class="summary-value" id="sum-total">—</div></div>
+    </div>
+    <div class="kb-hint">
+      <kbd>↑</kbd><kbd>↓</kbd> 上下列 &nbsp;
+      <kbd>←</kbd><kbd>→</kbd> 左右欄 &nbsp;
+      <kbd>Tab</kbd> 向右移動 &nbsp;
+      <kbd>Enter</kbd> 向下移動
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr class="group-header">
+            <th style="width:32px"></th><th style="width:54px"></th>
+            <th colspan="2" class="g-prev">昨日庫存</th>
+            <th colspan="2" class="g-today">今日買入</th>
+            <th colspan="2" class="g-today">今日賣出</th>
+            <th class="g-today">今日收盤</th>
+            <th colspan="3" class="g-auto">自動計算（請勿修改）</th>
+          </tr>
+          <tr>
+            <th></th><th>代號</th>
+            <th style="width:72px">昨日收盤</th><th style="width:66px">昨日股數</th>
+            <th style="width:72px">買入價</th><th style="width:64px">買入股</th>
+            <th style="width:72px">賣出價</th><th style="width:64px">賣出股</th>
+            <th style="width:72px">今日收盤</th>
+            <th style="width:82px">買賣損益</th><th style="width:82px">持倉價差</th><th style="width:82px">當日損益</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="btn-row">
+      <button class="primary" onclick="rollover()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>
+        結算換日 →
+      </button>
+      <button onclick="toggleAddPanel()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        新增股票
+      </button>
+      <button onclick="recalc()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        重新計算
+      </button>
+      <button class="danger" onclick="resetAll()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+        清除全部
+      </button>
+    </div>
+    <div class="add-panel" id="add-panel">
+      <label>新增股票代號</label>
+      <input type="text" id="new-code" placeholder="例：2330" maxlength="6" onkeydown="if(event.key==='Enter')addStock()">
+      <button onclick="addStock()" style="background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7">確認新增</button>
+      <button onclick="toggleAddPanel()">取消</button>
+      <span class="hint">輸入代號後按 Enter 或點確認</span>
+    </div>
+    <div class="notice" id="notice" style="display:none"></div>
+    <div class="log-section">
+      <div class="log-header">
+        <div class="log-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          歷史日誌
+        </div>
+        <div class="log-tabs" id="log-tabs"></div>
+      </div>
+      <div id="log-content-area">
+        <div class="log-empty" id="log-empty">尚無歷史記錄，結算換日後自動儲存</div>
+      </div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="dot prev"></div>紫色欄：昨日庫存（換日後自動帶入）</div>
+      <div class="legend-item"><div class="dot today"></div>藍色欄：今日手動輸入</div>
+      <div class="legend-item"><div class="dot auto"></div>綠色欄：自動計算</div>
+      <div class="legend-item" style="margin-left:auto;color:#bbb">資料儲存於本機瀏覽器</div>
+    </div>
+  </div>
+
+  <!-- 持倉總覽頁 -->
+  <div class="page-content" id="page-portfolio">
+    <div class="portfolio-summary">
+      <div class="summary-card"><div class="summary-label">持倉總市值</div><div class="summary-value" id="p-total-value">—</div></div>
+      <div class="summary-card"><div class="summary-label">持倉總成本</div><div class="summary-value" id="p-total-cost">—</div></div>
+      <div class="summary-card" style="border-color:#a5d6a7;background:#f1f8f1"><div class="summary-label">未實現總損益</div><div class="summary-value" id="p-total-pnl">—</div></div>
+    </div>
+    <p class="portfolio-note">💡 收盤價自動從今日損益表帶入。加權成本每次買賣後自動更新，也可手動修改。</p>
+    <div class="portfolio-table-wrap">
+      <table class="portfolio-table">
+        <thead>
+          <tr>
+            <th style="width:60px">代號</th>
+            <th style="width:80px">持倉股數</th>
+            <th style="width:90px">加權平均成本</th>
+            <th style="width:80px">總成本</th>
+            <th style="width:80px">今日收盤</th>
+            <th style="width:80px">現值</th>
+            <th style="width:100px">未實現損益</th>
+            <th style="width:80px">損益%</th>
+          </tr>
+        </thead>
+        <tbody id="p-tbody"></tbody>
+      </table>
+    </div>
+    <div class="btn-row">
+      <button onclick="renderPortfolio()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        更新收盤價
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_STOCKS=['3450','2492','6274','00631L','3037'];
+
+// ── Supabase 設定 ─────────────────────────────────────────────────────
+const SUPABASE_URL='https://avpleicxdvlcjmbgnkok.supabase.co';
+const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF2cGxlaWN4ZHZsY2ptYmdua29rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NzUwMzEsImV4cCI6MjEwMjE1MTAzMX0.57Wl9gq1qFbrRXVhifQ9ltoJ70P6YtAlvq7ABQyJxuI';
+
+async function dbGet(id){
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/stock_pnl_state?id=eq.${id}&select=data`,{
+      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY}
+    });
+    const rows=await res.json();
+    return rows&&rows.length>0?rows[0].data:null;
+  }catch(e){return null;}
+}
+async function dbSet(id,data){
+  try{
+    await fetch(`${SUPABASE_URL}/rest/v1/stock_pnl_state`,{
+      method:'POST',
+      headers:{
+        'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,
+        'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'
+      },
+      body:JSON.stringify({id,data,updated_at:new Date().toISOString()})
+    });
+  }catch(e){}
+}
+
+let _saveTimer=null;
+function showSyncStatus(status){
+  const el=document.getElementById('sync-status');
+  if(!el)return;
+  if(status==='saving'){el.textContent='☁️ 儲存中…';el.style.color='#888';}
+  else if(status==='saved'){el.textContent='✅ 已同步';el.style.color='#2e7d32';}
+  else if(status==='error'){el.textContent='⚠️ 同步失敗';el.style.color='#c62828';}
+}
+
+// 可用鍵盤導航的欄位索引（對應 td index）
+// td[0]=del btn, td[1]=code, td[2]=prevClose, td[3]=prevQty,
+// td[4]=buyPrice, td[5]=buyQty, td[6]=sellPrice, td[7]=sellQty,
+// td[8]=close, td[9~11]=auto calc
+const NAV_COLS=[2,3,4,5,6,7,8]; // 可輸入的 td 欄位索引
+
+function todayStr(){
+  const d=new Date();
+  return d.toISOString().slice(0,10).replace(/-/g,'/');
+}
+function fmt(n){
+  if(n===null||n===undefined||isNaN(n))return '—';
+  const abs=Math.abs(Math.round(n));
+  const s=abs.toLocaleString('zh-TW');
+  if(n>0)return '+'+s;if(n<0)return '-'+s;return '0';
+}
+function fmtN(n,dec=0){
+  if(n===null||n===undefined||isNaN(n))return '—';
+  return Number(n).toLocaleString('zh-TW',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+}
+function fmtClass(n){
+  if(n===null||n===undefined||isNaN(n))return 'muted';
+  if(n>0)return 'pos';if(n<0)return 'neg';return '';
+}
+
+// ── 雲端讀寫（debounce 1.5秒，避免頻繁呼叫）────────────────────────
+function saveState(){
+  clearTimeout(_saveTimer);
+  showSyncStatus('saving');
+  _saveTimer=setTimeout(async()=>{
+    await dbSet('state',STATE);
+    await dbSet('log',LOG);
+    await dbSet('portfolio',PORTFOLIO);
+    showSyncStatus('saved');
+  },1500);
+}
+function saveLog(){saveState();}
+function savePortfolio(){saveState();}
+
+let STATE={date:todayStr(),stocks:[...DEFAULT_STOCKS],rows:{}};
+let LOG=[];
+let PORTFOLIO={
+  3450:{qty:5000,avgCost:337},
+  2492:{qty:7000,avgCost:212.5},
+  6274:{qty:2000,avgCost:1570},
+  '00631L':{qty:0,avgCost:0},
+  3037:{qty:0,avgCost:0}
+};
+
+async function initFromCloud(){
+  showSyncStatus('saving');
+  const [s,l,p]=await Promise.all([dbGet('state'),dbGet('log'),dbGet('portfolio')]);
+  if(s)STATE=s;
+  if(l)LOG=l;
+  if(p)PORTFOLIO=p;
+  if(!STATE.stocks)STATE.stocks=[...DEFAULT_STOCKS];
+  showSyncStatus('saved');
+  document.getElementById('today-label').textContent=STATE.date;
+  renderTable();
+  renderLogTabs();
+}
+
+function getRow(code){
+  const k=String(code);
+  if(!STATE.rows[k])STATE.rows[k]={prevClose:'',prevQty:'',buyPrice:'',buyQty:'',sellPrice:'',sellQty:'',close:''};
+  return STATE.rows[k];
+}
+
+// ── 鍵盤導航 ─────────────────────────────────────────────────────────
+function getAllInputs(){
+  // 回傳所有可導航 input，依 [row][col] 排列
+  const tbody=document.getElementById('tbody');
+  if(!tbody)return[];
+  const rows=Array.from(tbody.querySelectorAll('tr:not(.total-row)'));
+  return rows.map(tr=>{
+    const tds=Array.from(tr.querySelectorAll('td'));
+    return NAV_COLS.map(ci=>tds[ci]?tds[ci].querySelector('input[type=number]'):null).filter(Boolean);
+  });
+}
+
+function navigateFrom(input,dr,dc){
+  const grid=getAllInputs();
+  for(let r=0;r<grid.length;r++){
+    for(let c=0;c<grid[r].length;c++){
+      if(grid[r][c]===input){
+        const nr=r+dr, nc=c+dc;
+        if(nr>=0&&nr<grid.length&&nc>=0&&nc<grid[nr].length){
+          const target=grid[nr][nc];
+          target.focus();
+          target.select();
+          target.classList.add('kb-focus');
+          setTimeout(()=>target.classList.remove('kb-focus'),400);
+        }
+        return;
+      }
+    }
+  }
+}
+
+function attachKeyNav(input){
+  input.addEventListener('keydown',function(e){
+    if(e.key==='ArrowUp'){e.preventDefault();navigateFrom(this,-1,0);}
+    else if(e.key==='ArrowDown'||e.key==='Enter'){e.preventDefault();navigateFrom(this,1,0);}
+    else if(e.key==='ArrowLeft'){e.preventDefault();navigateFrom(this,0,-1);}
+    else if(e.key==='ArrowRight'){e.preventDefault();navigateFrom(this,0,1);}
+    else if(e.key==='Tab'){
+      // Tab 正常運作，但同步 kb-focus 視覺
+      setTimeout(()=>{
+        const active=document.activeElement;
+        if(active&&active.type==='number'){
+          active.classList.add('kb-focus');
+          setTimeout(()=>active.classList.remove('kb-focus'),400);
+        }
+      },0);
+    }
+  });
+  // 點擊時全選，方便直接覆蓋輸入
+  input.addEventListener('focus',function(){this.select();});
+}
+
+// ── 分頁切換 ──────────────────────────────────────────────────────────
+function switchPage(page,e){
+  document.querySelectorAll('.page-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.page-content').forEach(c=>c.classList.remove('active'));
+  if(e&&e.target)e.target.classList.add('active');
+  document.getElementById('page-'+page).classList.add('active');
+  if(page==='portfolio')renderPortfolio();
+}
+
+// ── 每日損益表 ────────────────────────────────────────────────────────
+function renderTable(){
+  const tbody=document.getElementById('tbody');
+  tbody.innerHTML='';
+  STATE.stocks.forEach(code=>{
+    const r=getRow(code);
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td><button class="del-btn" title="從清單移除" onclick="removeStock('${code}')">✕</button></td>
+      <td class="code-col">${code}</td>
+      <td><input type="number" class="prev-input" min="0" step="0.01" value="${r.prevClose}" placeholder="0.00" data-code="${code}" data-field="prevClose"></td>
+      <td><input type="number" class="prev-input" min="0" value="${r.prevQty}" placeholder="0" data-code="${code}" data-field="prevQty"></td>
+      <td><input type="number" min="0" step="0.01" value="${r.buyPrice}" placeholder="0.00" data-code="${code}" data-field="buyPrice"></td>
+      <td><input type="number" min="0" value="${r.buyQty}" placeholder="0" data-code="${code}" data-field="buyQty"></td>
+      <td><input type="number" min="0" step="0.01" value="${r.sellPrice}" placeholder="0.00" data-code="${code}" data-field="sellPrice"></td>
+      <td><input type="number" min="0" value="${r.sellQty}" placeholder="0" data-code="${code}" data-field="sellQty"></td>
+      <td><input type="number" min="0" step="0.01" value="${r.close}" placeholder="0.00" data-code="${code}" data-field="close"></td>
+      <td class="calc-trade" data-code="${code}">—</td>
+      <td class="calc-hold" data-code="${code}">—</td>
+      <td class="calc-total" data-code="${code}">—</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  const tr=document.createElement('tr');
+  tr.className='total-row';
+  tr.innerHTML=`<td colspan="9" style="text-align:right;color:#888;font-size:12px">合計</td>
+    <td id="tot-trade">—</td><td id="tot-hold">—</td><td id="tot-total">—</td>`;
+  tbody.appendChild(tr);
+
+  // 綁定 input 事件 + 鍵盤導航
+  tbody.querySelectorAll('input[type=number]').forEach(inp=>{
+    inp.addEventListener('input',function(){
+      const code=this.dataset.code, field=this.dataset.field;
+      STATE.rows[String(code)][field]=this.value;
+      saveState();recalc();
+    });
+    attachKeyNav(inp);
+  });
+
+  recalc();
+}
+
+function calcRow(r){
+  const pQty=parseFloat(r.prevQty)||0,pClose=parseFloat(r.prevClose)||0;
+  const bPrice=parseFloat(r.buyPrice)||0,bQty=parseFloat(r.buyQty)||0;
+  const sPrice=parseFloat(r.sellPrice)||0,sQty=parseFloat(r.sellQty)||0;
+  const close=parseFloat(r.close)||0;
+  const hasPrev=pQty>0&&pClose>0,hasBuy=bPrice>0&&bQty>0;
+  const hasSell=sPrice>0&&sQty>0,hasClose=close>0;
+  if(!hasPrev&&!hasBuy&&!hasSell)return{trade:null,hold:null,total:null};
+  const totalHeld=pQty+bQty;
+  const actualSell=hasSell?Math.min(sQty,totalHeld):0;
+  const sellFromBuy=hasSell?Math.min(actualSell,bQty):0;
+  const sellFromPrev=hasSell?Math.max(0,actualSell-sellFromBuy):0;
+
+  const FEE_RATE=0.0004;
+  const TAX_RATE=0.003;
+  const TAX_DAYTRADE=0.0015;
+  const isDayTrade=hasBuy&&hasSell;
+  const taxRate=isDayTrade?TAX_DAYTRADE:TAX_RATE;
+  const buyFee=hasBuy?Math.round(bPrice*bQty*FEE_RATE):0;
+  const sellFee=hasSell?Math.round(sPrice*actualSell*FEE_RATE):0;
+  const sellTax=hasSell?Math.round(sPrice*actualSell*taxRate):0;
+  const totalFee=buyFee+sellFee+sellTax;
+
+  let trade=null;
+  if(hasSell||hasBuy){
+    trade=0;
+    if(hasSell){
+      if(sellFromBuy>0)trade+=(sPrice-bPrice)*sellFromBuy;
+      if(sellFromPrev>0)trade+=(sPrice-pClose)*sellFromPrev;
+    }
+    const remainBuyForTrade=bQty-sellFromBuy;
+    if(hasBuy&&remainBuyForTrade>0&&hasClose)trade+=(close-bPrice)*remainBuyForTrade;
+    trade-=totalFee;
+  }
+
+  const remainPrev=pQty-sellFromPrev;
+  let hold=null;
+  if(hasClose&&hasPrev&&remainPrev>0){
+    hold=(close-pClose)*remainPrev;
+  }
+
+  const total=(trade!==null||hold!==null)?((trade||0)+(hold||0)):null;
+  return{trade,hold,total};
+}
+
+function applyCell(el,val){
+  if(!el)return;
+  if(val===null){el.textContent='—';el.className=el.className.replace(/ (pos|neg|muted)/g,'');el.classList.add('muted');return;}
+  el.textContent=fmt(val);
+  el.className=el.className.replace(/ (pos|neg|muted)/g,'');
+  if(val>0)el.classList.add('pos');else if(val<0)el.classList.add('neg');else el.classList.add('muted');
+}
+
+function recalc(){
+  let sumTrade=0,sumHold=0,sumTotal=0,anyTrade=false,anyHold=false,anyTotal=false;
+  STATE.stocks.forEach(code=>{
+    const r=getRow(code);
+    const{trade,hold,total}=calcRow(r);
+    applyCell(document.querySelector(`.calc-trade[data-code="${code}"]`),trade);
+    applyCell(document.querySelector(`.calc-hold[data-code="${code}"]`),hold);
+    applyCell(document.querySelector(`.calc-total[data-code="${code}"]`),total);
+    if(trade!==null){sumTrade+=trade;anyTrade=true;}
+    if(hold!==null){sumHold+=hold;anyHold=true;}
+    if(total!==null){sumTotal+=total;anyTotal=true;}
+  });
+  applyCell(document.getElementById('tot-trade'),anyTrade?sumTrade:null);
+  applyCell(document.getElementById('tot-hold'),anyHold?sumHold:null);
+  applyCell(document.getElementById('tot-total'),anyTotal?sumTotal:null);
+  const setCard=(id,val)=>{
+    const el=document.getElementById(id);if(!el)return;
+    el.textContent=val===null?'—':fmt(val);
+    el.className='summary-value'+(val===null?'':val>0?' pos':val<0?' neg':'');
+  };
+  setCard('sum-trade',anyTrade?sumTrade:null);
+  setCard('sum-holding',anyHold?sumHold:null);
+  setCard('sum-total',anyTotal?sumTotal:null);
+}
+
+// ── 持倉總覽 ──────────────────────────────────────────────────────────
+function renderPortfolio(){
+  const tbody=document.getElementById('p-tbody');
+  tbody.innerHTML='';
+  let totalCost=0,totalValue=0,anyValue=false;
+  STATE.stocks.forEach(code=>{
+    const k=String(code);
+    if(!PORTFOLIO[k])PORTFOLIO[k]={qty:0,avgCost:0};
+    const p=PORTFOLIO[k];
+    const r=getRow(code);
+    const close=parseFloat(r.close)||0;
+    const qty=p.qty||0;
+    const avg=parseFloat(p.avgCost)||0;
+    const cost=qty*avg;
+    const value=close>0?qty*close:null;
+    const pnl=value!==null?value-cost:null;
+    const pct=cost>0&&pnl!==null?(pnl/cost*100):null;
+    if(value!==null){totalValue+=value;anyValue=true;}
+    totalCost+=cost;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td class="code-col">${code}</td>
+      <td>${fmtN(qty)}</td>
+      <td><input type="number" min="0" step="0.01" value="${avg||''}" placeholder="0.00"
+        onchange="updateAvgCost('${code}',this.value)" style="width:85px"></td>
+      <td>${fmtN(cost)}</td>
+      <td>${close>0?fmtN(close,2):'—'}</td>
+      <td class="${value!==null?'':'muted'}">${value!==null?fmtN(value):'—'}</td>
+      <td class="${fmtClass(pnl)}" style="font-weight:600">${fmt(pnl)}</td>
+      <td class="${fmtClass(pct)}">${pct!==null?(pct>0?'+':'')+pct.toFixed(2)+'%':'—'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  const totalPnl=anyValue?totalValue-totalCost:null;
+  const tr=document.createElement('tr');
+  tr.className='ptotal';
+  tr.innerHTML=`
+    <td colspan="3" style="text-align:right;color:#888;font-size:12px">合計</td>
+    <td>${fmtN(totalCost)}</td>
+    <td>—</td>
+    <td>${anyValue?fmtN(totalValue):'—'}</td>
+    <td class="${fmtClass(totalPnl)}" style="font-weight:700">${fmt(totalPnl)}</td>
+    <td>—</td>
+  `;
+  tbody.appendChild(tr);
+  const sv=(id,val,isAmt=true)=>{
+    const el=document.getElementById(id);if(!el)return;
+    el.textContent=val===null?'—':(isAmt?fmtN(val):fmt(val));
+    el.className='summary-value'+(val===null?'':val>0?' pos':val<0?' neg':'');
+  };
+  sv('p-total-cost',totalCost);
+  sv('p-total-value',anyValue?totalValue:null);
+  sv('p-total-pnl',totalPnl,false);
+}
+
+function updateAvgCost(code,val){
+  const k=String(code);
+  if(!PORTFOLIO[k])PORTFOLIO[k]={qty:0,avgCost:0};
+  PORTFOLIO[k].avgCost=parseFloat(val)||0;
+  savePortfolio();renderPortfolio();
+}
+
+function updatePortfolioOnRollover(){
+  STATE.stocks.forEach(code=>{
+    const k=String(code);
+    if(!PORTFOLIO[k])PORTFOLIO[k]={qty:0,avgCost:0};
+    const r=getRow(code);
+    const p=PORTFOLIO[k];
+    const prevQty=parseFloat(r.prevQty)||0;
+    const bPrice=parseFloat(r.buyPrice)||0;
+    const bQty=parseFloat(r.buyQty)||0;
+    const sQty=parseFloat(r.sellQty)||0;
+    const totalHeld=prevQty+bQty;
+    const actualSell=Math.min(sQty,totalHeld);
+    const newQty=totalHeld-actualSell;
+    let newAvg=p.avgCost;
+    if(bQty>0&&bPrice>0){
+      const oldCost=(p.qty||0)*(p.avgCost||0);
+      const newCost=bPrice*bQty;
+      const totalQty=(p.qty||0)+bQty;
+      newAvg=totalQty>0?(oldCost+newCost)/totalQty:bPrice;
+    }
+    p.qty=newQty;p.avgCost=newAvg;
+  });
+  savePortfolio();
+}
+
+// ── 日誌 ──────────────────────────────────────────────────────────────
+function saveLogEntry(date){
+  const entry={date,stocks:[],sumTrade:0,sumHold:0,sumTotal:0};
+  let anyTrade=false,anyHold=false,anyTotal=false;
+  STATE.stocks.forEach(code=>{
+    const r=getRow(code);
+    const{trade,hold,total}=calcRow(r);
+    entry.stocks.push({code,prevClose:r.prevClose,prevQty:r.prevQty,buyPrice:r.buyPrice,buyQty:r.buyQty,sellPrice:r.sellPrice,sellQty:r.sellQty,close:r.close,trade,hold,total});
+    if(trade!==null){entry.sumTrade+=trade;anyTrade=true;}
+    if(hold!==null){entry.sumHold+=hold;anyHold=true;}
+    if(total!==null){entry.sumTotal+=total;anyTotal=true;}
+  });
+  if(!anyTrade)entry.sumTrade=null;
+  if(!anyHold)entry.sumHold=null;
+  if(!anyTotal)entry.sumTotal=null;
+  const idx=LOG.findIndex(e=>e.date===date);
+  if(idx>=0)LOG[idx]=entry;else LOG.push(entry);
+  LOG.sort((a,b)=>b.date.localeCompare(a.date));
+  saveLog();
+}
+
+function renderLogTabs(){
+  const tabs=document.getElementById('log-tabs');
+  const area=document.getElementById('log-content-area');
+  const empty=document.getElementById('log-empty');
+  tabs.innerHTML='';
+  if(LOG.length===0){empty.style.display='block';return;}
+  empty.style.display='none';
+  area.querySelectorAll('.log-content').forEach(el=>el.remove());
+  LOG.forEach((entry,i)=>{
+    const safeId='log-'+entry.date.replace(/\//g,'-');
+    const tab=document.createElement('button');
+    tab.className='log-tab'+(i===0?' active':'');
+    tab.textContent=entry.date;
+    tab.onclick=()=>{
+      tabs.querySelectorAll('.log-tab:not(.del-log)').forEach(t=>t.classList.remove('active'));
+      tab.classList.add('active');
+      area.querySelectorAll('.log-content').forEach(c=>c.classList.remove('open'));
+      document.getElementById(safeId).classList.add('open');
+    };
+    tabs.appendChild(tab);
+    const del=document.createElement('button');
+    del.className='log-tab del-log';del.title='刪除此日誌';del.textContent='✕';
+    del.onclick=()=>{
+      if(!confirm(`確定刪除 ${entry.date} 的日誌？`))return;
+      const idx=LOG.findIndex(e=>e.date===entry.date);
+      if(idx>=0){LOG.splice(idx,1);saveLog();renderLogTabs();}
+    };
+    tabs.appendChild(del);
+    const panel=document.createElement('div');
+    panel.className='log-content'+(i===0?' open':'');
+    panel.id=safeId;
+    const st=entry.sumTrade,sh=entry.sumHold,sto=entry.sumTotal;
+    panel.innerHTML=`
+      <div class="log-summary">
+        <div class="log-card"><div class="lc-label">買賣損益</div><div class="lc-val ${fmtClass(st)}">${fmt(st)}</div></div>
+        <div class="log-card"><div class="lc-label">持倉價差損益</div><div class="lc-val ${fmtClass(sh)}">${fmt(sh)}</div></div>
+        <div class="log-card" style="border-color:#a5d6a7;background:#f1f8f1"><div class="lc-label">當日總損益</div><div class="lc-val ${fmtClass(sto)}">${fmt(sto)}</div></div>
+      </div>
+      <div class="log-table-wrap"><table class="log-table">
+        <thead><tr>
+          <th style="width:52px">代號</th><th style="width:70px">昨日收盤</th><th style="width:60px">昨日股數</th>
+          <th style="width:70px">買入價</th><th style="width:60px">買入股</th>
+          <th style="width:70px">賣出價</th><th style="width:60px">賣出股</th>
+          <th style="width:70px">收盤價</th>
+          <th style="width:80px">買賣損益</th><th style="width:80px">持倉價差</th><th style="width:80px">當日損益</th>
+        </tr></thead>
+        <tbody>${entry.stocks.map(s=>`<tr>
+          <td style="font-weight:700">${s.code}</td>
+          <td>${s.prevClose||'—'}</td><td>${s.prevQty||'—'}</td>
+          <td>${s.buyPrice||'—'}</td><td>${s.buyQty||'—'}</td>
+          <td>${s.sellPrice||'—'}</td><td>${s.sellQty||'—'}</td>
+          <td>${s.close||'—'}</td>
+          <td class="${fmtClass(s.trade)}">${fmt(s.trade)}</td>
+          <td class="${fmtClass(s.hold)}">${fmt(s.hold)}</td>
+          <td class="${fmtClass(s.total)}" style="font-weight:600">${fmt(s.total)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    area.appendChild(panel);
+  });
+}
+
+// ── 股票管理 ──────────────────────────────────────────────────────────
+function toggleAddPanel(){
+  const p=document.getElementById('add-panel');
+  p.classList.toggle('open');
+  if(p.classList.contains('open'))setTimeout(()=>document.getElementById('new-code').focus(),50);
+}
+function addStock(){
+  const input=document.getElementById('new-code');
+  const raw=input.value.trim().toUpperCase();
+  if(!raw){showNotice('請輸入股票代號','warn');return;}
+  if(STATE.stocks.includes(raw)){showNotice(`${raw} 已在清單中`,'warn');return;}
+  STATE.stocks.push(raw);
+  if(!PORTFOLIO[raw])PORTFOLIO[raw]={qty:0,avgCost:0};
+  saveState();savePortfolio();renderTable();
+  input.value='';
+  document.getElementById('add-panel').classList.remove('open');
+  showNotice(`已新增 ${raw}`,true);
+}
+function removeStock(code){
+  if(!confirm(`確定要從清單移除 ${code}？\n（歷史資料保留，若再次新增同代號可恢復。）`))return;
+  STATE.stocks=STATE.stocks.filter(c=>String(c)!==String(code));
+  saveState();renderTable();showNotice(`已移除 ${code}`);
+}
+
+function rollover(){
+  if(!confirm('確定結算換日？\n今日資料將存入歷史日誌，收盤價與持倉自動帶入明日。'))return;
+  const settlementDate=STATE.date;
+  saveLogEntry(settlementDate);
+  updatePortfolioOnRollover();
+  STATE.stocks.forEach(code=>{
+    const r=getRow(code);
+    const pQty=parseFloat(r.prevQty)||0,bQty=parseFloat(r.buyQty)||0,sQty=parseFloat(r.sellQty)||0;
+    const totalHeld=pQty+bQty,actualSell=Math.min(sQty,totalHeld),newQty=totalHeld-actualSell;
+    const newClose=r.close||r.prevClose;
+    STATE.rows[String(code)]={prevClose:newClose,prevQty:newQty>0?String(newQty):'',buyPrice:'',buyQty:'',sellPrice:'',sellQty:'',close:''};
+  });
+  STATE.date=todayStr();
+  saveState();
+  document.getElementById('today-label').textContent=STATE.date;
+  renderTable();renderLogTabs();
+  showNotice(`已結算 ${settlementDate} 並儲存日誌！`,true);
+}
+
+function resetAll(){
+  if(!confirm('確定清除全部資料（含股票清單、持倉總覽與所有日誌）？\n此動作無法復原。'))return;
+  STATE={date:todayStr(),stocks:[...DEFAULT_STOCKS],rows:{}};
+  LOG=[];PORTFOLIO={};
+  saveState();
+  renderTable();renderLogTabs();showNotice('已清除全部資料。');
+}
+
+function showNotice(msg,success){
+  const el=document.getElementById('notice');
+  el.textContent=msg;
+  el.className='notice'+(success===true?' success':success==='warn'?' warn':'');
+  el.style.display='block';
+  setTimeout(()=>el.style.display='none',3500);
+}
+
+// 從雲端載入資料後初始化
+initFromCloud();
+</script>
+</body>
+</html>
