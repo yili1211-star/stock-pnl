@@ -122,7 +122,7 @@ button.danger:hover{background:#ffebee}
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1565C0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
       每日持倉損益追蹤
     </div>
-    <span class="date-badge" id="today-label"></span>
+    <input type="date" class="date-badge" id="today-label" onchange="onDateChange(this.value)" title="結算日期（可修改）" style="font-family:inherit">
     <span id="sync-status" style="font-size:12px;color:#888;margin-left:8px">☁️ 載入中…</span>
   </div>
 
@@ -248,7 +248,7 @@ button.danger:hover{background:#ffebee}
 </div>
 
 <script>
-const DEFAULT_STOCKS=['3450','2492','6274','00631L','3037'];
+const DEFAULT_STOCKS=['2383','2059','00981A','8046','0056','3189','00878','00919'];
 
 // ── Supabase 設定 ─────────────────────────────────────────────────────
 const SUPABASE_URL='https://avpleicxdvlcjmbgnkok.supabase.co';
@@ -293,7 +293,18 @@ const NAV_COLS=[2,3,4,5,6,7,8]; // 可輸入的 td 欄位索引
 
 function todayStr(){
   const d=new Date();
-  return d.toISOString().slice(0,10).replace(/-/g,'/');
+  const p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate());
+}
+function rowHasEntry(r){
+  return ['buyPrice','buyQty','sellPrice','sellQty','close'].some(k=>parseFloat(r&&r[k])>0);
+}
+function toIso(d){return String(d).replace(/\//g,'-');}
+function fromIso(d){return String(d).replace(/-/g,'/');}
+function onDateChange(v){
+  if(!v)return;
+  STATE.date=fromIso(v);
+  saveState();
 }
 function fmt(n){
   if(n===null||n===undefined||isNaN(n))return '—';
@@ -342,7 +353,10 @@ async function initFromCloud(){
   if(p)PORTFOLIO=p;
   if(!STATE.stocks)STATE.stocks=[...DEFAULT_STOCKS];
   showSyncStatus('saved');
-  document.getElementById('today-label').textContent=STATE.date;
+  // 若尚未輸入任何今日買賣/收盤，日期自動跟著實際日期
+  const hasEntry=STATE.stocks.some(c=>rowHasEntry(STATE.rows[String(c)]));
+  if(!hasEntry&&STATE.date!==todayStr()){STATE.date=todayStr();saveState();}
+  document.getElementById('today-label').value=toIso(STATE.date);
   renderTable();
   renderLogTabs();
 }
@@ -670,6 +684,20 @@ function renderLogTabs(){
       if(idx>=0){LOG.splice(idx,1);saveLog();renderLogTabs();}
     };
     tabs.appendChild(del);
+    const ed=document.createElement('button');
+    ed.className='log-tab del-log';ed.title='修改此日誌日期';ed.textContent='✎';
+    ed.onclick=()=>{
+      const nv=prompt('修改日誌日期（格式 YYYY/MM/DD）',entry.date);
+      if(!nv||nv===entry.date)return;
+      if(!/^\d{4}\/\d{2}\/\d{2}$/.test(nv)){alert('格式不正確');return;}
+      if(LOG.some(e=>e.date===nv)&&!confirm(nv+' 已有日誌，要覆蓋嗎？'))return;
+      LOG=LOG.filter(e=>e.date!==nv);
+      const t=LOG.find(e=>e===entry);
+      entry.date=nv;
+      LOG.sort((a,b)=>b.date.localeCompare(a.date));
+      saveLog();renderLogTabs();
+    };
+    tabs.appendChild(ed);
     const panel=document.createElement('div');
     panel.className='log-content'+(i===0?' open':'');
     panel.id=safeId;
@@ -728,7 +756,7 @@ function removeStock(code){
 }
 
 function rollover(){
-  if(!confirm('確定結算換日？\n今日資料將存入歷史日誌，收盤價與持倉自動帶入明日。'))return;
+  if(!confirm('確定結算換日？\n結算日期：'+STATE.date+'（如不對請先修改右上角日期）\n今日資料將存入歷史日誌，收盤價與持倉自動帶入明日。'))return;
   const settlementDate=STATE.date;
   saveLogEntry(settlementDate);
   updatePortfolioOnRollover();
@@ -741,7 +769,7 @@ function rollover(){
   });
   STATE.date=todayStr();
   saveState();
-  document.getElementById('today-label').textContent=STATE.date;
+  document.getElementById('today-label').value=toIso(STATE.date);
   renderTable();renderLogTabs();
   showNotice(`已結算 ${settlementDate} 並儲存日誌！`,true);
 }
